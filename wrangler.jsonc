@@ -1,0 +1,36 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "musubi-moderation-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "vars": {
+    // Required: name of the workflow in your Musubi dashboard
+    "MUSUBI_WORKFLOW": "your-workflow-name",
+    "MUSUBI_DEFAULT_MODE": "shadow",
+    "MUSUBI_ROLLOUT_PERCENT": "100",
+    "MUSUBI_FALLBACK_MODE": "passthrough",
+    "MUSUBI_API_URL": "https://api.musubilabs.ai",
+    "MUSUBI_ENVIRONMENT": "prod",
+    "MUSUBI_TIMEOUT_MS": "1500",
+    "MUSUBI_FAIL_OPEN": "true",
+    "QUARANTINE_PATH_PREFIX": "/musubi-quarantine"
+  }
+  // Secrets (set via `npx wrangler secret put <NAME>`):
+  //   MUSUBI_API_KEY         - Required: your Musubi API key
+  //   MUSUBI_ORG_ID          - Optional: only needed if your API key spans multiple orgs
+  //   QUARANTINE_HMAC_SECRET - Optional: required only if you enable R2 media quarantine below
+  //
+  // Optional: save rejected media in your own private R2 bucket (for appeals & DSA compliance):
+  // "r2_buckets": [
+  //   { "binding": "QUARANTINE_BUCKET", "bucket_name": "musubi-quarantine" }
+  // ],
+  //
+  // Optional: also scan direct R2 uploads asynchronously via R2 Event Notifications:
+  // "r2_buckets": [
+  //   { "binding": "QUARANTINE_BUCKET", "bucket_name": "musubi-quarantine" },
+  //   { "binding": "SOURCE_BUCKET", "bucket_name": "your-uploads-bucket" }
+  // ],
+  // "queues": {
+  //   "consumers": [{ "queue": "r2-uploads-moderation", "max_batch_size": 10 }]
+  // }
+}

@@ -1,0 +1,12 @@
+# Copy this file to .dev.vars for local testing (`npm run dev`).
+# .dev.vars is gitignored by Wrangler and never deployed.
+
+MUSUBI_API_KEY=your-musubi-api-key
+MUSUBI_WORKFLOW=your-workflow-name
+MUSUBI_DEFAULT_MODE=block
+
+# Optional: point to a local backend or echo server during `npm run dev`
+ORIGIN_URL=https://httpbin.org/anything
+
+# Optional: only needed if testing R2 quarantine locally
+# QUARANTINE_HMAC_SECRET=replace-with-random-32-byte-hex
