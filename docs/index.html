@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Musubi AI Content Moderation for Cloudflare — Zero-Code Edge Setup</title>
-  <meta name="description" content="Add AI content moderation, AI-generated media detection, and human review to any app behind Cloudflare in 5 minutes — without changing your backend code." />
+  <title>Musubi AI Content Moderation for Cloudflare | Zero-Code Edge Setup</title>
+  <meta name="description" content="Add AI content moderation, AI-generated media detection, and human review to any app behind Cloudflare in 5 minutes, without changing your backend code." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://musubi-labs.github.io/musubi-cloudflare-moderation-worker/" />
   <meta property="og:title" content="Musubi AI Content Moderation for Cloudflare" />
@@ -1262,7 +1262,7 @@
         <span class="eyebrow"><span class="dot"></span>AI Content Moderation for Cloudflare</span>
         <h1>Add AI moderation in 5 minutes with no code.</h1>
         <p class="hero-lede">
-          If your app already runs behind Cloudflare, deploy Musubi at the edge in shadow mode with zero latency — then block harmful posts, explicit uploads, and AI-generated spam before they reach your servers.
+          If your app already runs behind Cloudflare, deploy Musubi at the edge in shadow mode with zero latency, then block harmful posts, explicit uploads, and AI-generated spam before they reach your servers.
         </p>
 
         <div class="cf-checker">
@@ -1302,7 +1302,7 @@
             <img class="card-icon" src="images/icons/ico-skip.png" alt="" width="40" height="40" />
             <div class="card-body">
               <h3>Skip the engineering sprint</h3>
-              <p>Turn on Musubi through Cloudflare in minutes — with no changes to your app, servers, or user interface.</p>
+              <p>Turn on Musubi through Cloudflare in minutes, with no changes to your app, servers, or user interface.</p>
             </div>
           </div>
           <div class="card">
@@ -1316,14 +1316,14 @@
             <img class="card-icon" src="images/icons/ico-policy.png" alt="" width="40" height="40" />
             <div class="card-body">
               <h3>Own your policies in plain English</h3>
-              <p>Write, evaluate, and deploy custom moderation policies directly in Musubi — no engineering tickets or redeploys needed.</p>
+              <p>Write, evaluate, and deploy custom moderation policies directly in Musubi, with no engineering tickets or redeploys needed.</p>
             </div>
           </div>
           <div class="card">
             <img class="card-icon" src="images/icons/Unlock.png" alt="" width="40" height="40" />
             <div class="card-body">
               <h3>Unlock the full Trust &amp; Safety stack</h3>
-              <p>Add CSAM and CSAI screening, EU DSA compliance, AI-content and deepfake detection, and moderator queues with appeals — all without waiting on engineering.</p>
+              <p>Add CSAM and CSAI screening, EU DSA compliance, AI-content and deepfake detection, and moderator queues with appeals, all without waiting on engineering.</p>
             </div>
           </div>
         </div>
@@ -1442,15 +1442,15 @@
                 <div class="ui-stats">
                   <div class="ui-stat">
                     <div class="ui-stat-label">Evaluated (24h)</div>
-                    <div class="ui-stat-val" id="stat-eval">—</div>
+                    <div class="ui-stat-val" id="stat-eval">-</div>
                   </div>
                   <div class="ui-stat">
                     <div class="ui-stat-label">Flagged</div>
-                    <div class="ui-stat-val" id="stat-flagged">—</div>
+                    <div class="ui-stat-val" id="stat-flagged">-</div>
                   </div>
                   <div class="ui-stat">
                     <div class="ui-stat-label">Median</div>
-                    <div class="ui-stat-val" id="stat-latency">—</div>
+                    <div class="ui-stat-val" id="stat-latency">-</div>
                   </div>
                 </div>
 
@@ -1529,7 +1529,7 @@
 
   <footer>
     <div class="container footer-row">
-      <span class="footer-brand">Musubi Labs — Edge Moderation for Cloudflare</span>
+      <span class="footer-brand">Musubi Labs · Edge Moderation for Cloudflare</span>
       <nav class="footer-links" aria-label="Documentation">
         <a href="https://github.com/musubi-labs/musubi-cloudflare-moderation-worker/blob/main/QUICKSTART.md">Quickstart</a>
         <a href="https://github.com/musubi-labs/musubi-cloudflare-moderation-worker/blob/main/docs/reference.md">Reference</a>
@@ -1550,7 +1550,7 @@
       },
       nsfw_image: {
         route: "POST /api/upload",
-        preview: 'Photo upload: profile.jpg (412 KB) — caption: "New profile pic"',
+        preview: 'Photo upload: profile.jpg (412 KB), caption: "New profile pic"',
         hasMedia: true,
         verdict: "REJECT",
         category: "Explicit",
@@ -1643,7 +1643,7 @@
         state.rollout === 100
           ? "100% of matching traffic uses this mode."
           : state.rollout === 0
-            ? "0% in rollout — all traffic passes straight through without calling Musubi."
+            ? "0% in rollout. All traffic passes straight through without calling Musubi."
             : `${state.rollout}% of users (sticky by user ID) get this mode; ${100 - state.rollout}% passes straight through.`;
 
       const userErrorPreview = document.getElementById("user-error-preview");
@@ -1677,9 +1677,9 @@
         musubiUi.classList.add("dimmed");
         livePill.className = "live-pill idle";
         liveText.textContent = "Waiting";
-        document.getElementById("stat-eval").textContent = "—";
-        document.getElementById("stat-flagged").textContent = "—";
-        document.getElementById("stat-latency").textContent = "—";
+        document.getElementById("stat-eval").textContent = "-";
+        document.getElementById("stat-flagged").textContent = "-";
+        document.getElementById("stat-latency").textContent = "-";
         uiTbody.innerHTML = `
           <tr class="ui-row-muted">
             <td colspan="3" class="ui-empty">
@@ -2025,7 +2025,7 @@
 
         if (proxied) {
           resEl.className = "cf-result visible res-yes";
-          resEl.innerHTML = `<strong>Yes — ${domain} is protected by Cloudflare.</strong> You can deploy Musubi in shadow mode in 5 minutes with no backend code changes. <a href="mailto:sales@musubilabs.ai?subject=Cloudflare%20Moderation%20Trial%20(${encodeURIComponent(domain)})">Request a trial API key →</a> · <a href="https://github.com/musubi-labs/musubi-cloudflare-moderation-worker/blob/main/QUICKSTART.md">5-minute Quickstart →</a>`;
+          resEl.innerHTML = `<strong>Yes, ${domain} is protected by Cloudflare.</strong> You can deploy Musubi in shadow mode in 5 minutes with no backend code changes. <a href="mailto:sales@musubilabs.ai?subject=Cloudflare%20Moderation%20Trial%20(${encodeURIComponent(domain)})">Request a trial API key →</a> · <a href="https://github.com/musubi-labs/musubi-cloudflare-moderation-worker/blob/main/QUICKSTART.md">5-minute Quickstart →</a>`;
         } else if (usesCfDns) {
           resEl.className = "cf-result visible res-dns";
           resEl.innerHTML = `<strong>${domain} uses Cloudflare DNS</strong>, though this hostname isn't proxied yet. Check your API or upload subdomain (e.g. <code>api.${apex}</code>), or enable Cloudflare proxying in one click.`;
@@ -2034,7 +2034,7 @@
           resEl.textContent = `We couldn't find DNS records for ${domain}. Double-check the hostname and try again.`;
         } else {
           resEl.className = "cf-result visible res-no";
-          resEl.innerHTML = `<strong>${domain} does not appear to be proxied through Cloudflare.</strong> Try checking your API or upload subdomain (e.g. <code>api.${apex}</code>) — or <a href="mailto:sales@musubilabs.ai?subject=Musubi%20API%20Trial%20(${encodeURIComponent(domain)})">integrate directly with Musubi's API</a>.`;
+          resEl.innerHTML = `<strong>${domain} does not appear to be proxied through Cloudflare.</strong> Try checking your API or upload subdomain (e.g. <code>api.${apex}</code>), or <a href="mailto:sales@musubilabs.ai?subject=Musubi%20API%20Trial%20(${encodeURIComponent(domain)})">integrate directly with Musubi's API</a>.`;
         }
       } catch {
         resEl.className = "cf-result visible res-no";
