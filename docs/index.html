@@ -1,0 +1,2052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Musubi AI Content Moderation for Cloudflare — Zero-Code Edge Setup</title>
+  <meta name="description" content="Add AI content moderation, AI-generated media detection, and human review to any app behind Cloudflare in 5 minutes — without changing your backend code." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://musubi-labs.github.io/musubi-cloudflare-moderation-worker/" />
+  <meta property="og:title" content="Musubi AI Content Moderation for Cloudflare" />
+  <meta property="og:description" content="Start in shadow mode with 0 ms latency, then block harmful posts and uploads at the Cloudflare edge without changing your backend code." />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Musubi AI Content Moderation for Cloudflare" />
+  <meta name="twitter:description" content="Start in shadow mode with 0 ms latency, then block harmful posts and uploads at the Cloudflare edge without changing your backend code." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234A4A65'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23697EFF'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    /* Design tokens */
+    :root {
+      --bg: #F7F7F8;
+      --surface: #FFFFFF;
+      --surface-subtle: #F7F7F8;
+      --ink: #4A4A65;
+      --ink-strong: #383851;
+      --ink-hover: #5E5D7E;
+      --ink-dark: #39394C;
+      --ink-muted: #6E6E84;
+      --ink-faint: #9A9AAB;
+      --line: rgba(38, 38, 53, 0.08);
+      --line-strong: rgba(38, 38, 53, 0.12);
+      --outline: rgba(38, 38, 53, 0.2);
+      --outline-hover: rgba(38, 38, 53, 0.4);
+      --border: #E4E4E7;
+      --border-soft: #EEEEF1;
+      --connector: #C9C9D3;
+      --shadow: 0 8px 24px rgba(74, 74, 101, 0.12);
+      --shadow-soft: 0 4px 14px rgba(74, 74, 101, 0.06);
+
+      --coral: #FF5F49;
+      --indigo: #697EFF;
+      --yellow: #F8D87D;
+      --mint: #D7FFC4;
+      --green: #B3EA99;
+
+      /* Decision states, built from the brand accents. */
+      --allow: #3F7A2A;
+      --allow-line: #6FB052;
+      --allow-soft: #F1FBEC;
+      --allow-border: #CDEDBD;
+      --warn: #7A5A12;
+      --warn-line: #E0B23E;
+      --warn-soft: #FEF8E6;
+      --warn-border: #F6E2A8;
+      --block: #C23A27;
+      --block-soft: #FFF1EE;
+      --block-border: #FFCBC2;
+      --info: #4B5BD6;
+      --info-soft: #EFF1FF;
+      --info-border: #CFD6FF;
+
+      --hero-edge: #E3E3E5;
+      --hero-glow-left: #FFD45C;
+      --hero-glow-right: #FF5F49;
+
+      --backdrop-button: rgba(255, 255, 255, 0.6);
+      --card-frame: rgba(255, 255, 255, 0.4);
+      --card-drop: rgba(74, 74, 101, 0.08);
+      --code-bg: #39394C;
+      --code-ink: #F1F1F4;
+
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-heading: "Inter", sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --radius: 8px;
+      --pill: 1000px;
+    }
+
+    * { box-sizing: border-box; }
+
+    ::-moz-selection { background-color: var(--indigo); color: #FFFFFF; }
+    ::selection { background-color: var(--indigo); color: #FFFFFF; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      letter-spacing: -0.02em;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3 {
+      font-family: var(--font-heading);
+      font-weight: 500;
+      color: var(--ink);
+      letter-spacing: -0.035em;
+      text-wrap: balance;
+      margin: 0;
+    }
+
+    p { text-wrap: pretty; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.92em;
+      letter-spacing: 0;
+    }
+
+    /* Fixed vertical frame guides */
+    .frame-guides {
+      position: fixed;
+      inset: 0 auto 0 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 1248px;
+      border-left: 1px solid var(--line-strong);
+      border-right: 1px solid var(--line-strong);
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+    @media (min-width: 640px) { .container { padding: 0 32px; } }
+
+    .band {
+      position: relative;
+      border-bottom: 1px solid var(--line);
+      padding: 64px 0;
+    }
+    @media (min-width: 640px) { .band { padding: 80px 0; } }
+    .band-white { background: var(--surface); }
+
+    /* Nav */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      height: 85px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--ink);
+    }
+
+    .brand svg { height: 25px; width: auto; display: block; }
+
+    .brand-for {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      padding-left: 12px;
+      border-left: 1px solid var(--line-strong);
+      white-space: nowrap;
+    }
+
+    .nav-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    @media (max-width: 640px) {
+      .brand-for { display: none; }
+    }
+    @media (max-width: 480px) {
+      .nav-actions .btn-outline { display: none; }
+    }
+
+    /* Pill buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 40px;
+      padding: 0 18px;
+      border-radius: var(--pill);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      text-decoration: none;
+      white-space: nowrap;
+      border: 1px solid var(--outline);
+      background: transparent;
+      color: var(--ink);
+      cursor: pointer;
+      transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .btn:hover { border-color: var(--outline-hover); }
+    .btn:disabled { opacity: 0.5; pointer-events: none; }
+    .btn-nav { height: 36px; padding: 0 16px; }
+    .btn-lg { height: 48px; padding: 0 24px; font-size: 16px; }
+    .btn-primary { background: var(--ink); border-color: var(--ink); color: #FFFFFF; }
+    .btn-primary:hover { background: var(--ink-hover); border-color: var(--ink-hover); }
+
+    /* Eyebrow: dot + Title Case label */
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink-muted);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--indigo);
+      flex-shrink: 0;
+    }
+
+    .section-title {
+      font-size: 30px;
+      line-height: 1.1;
+    }
+    @media (min-width: 640px) { .section-title { font-size: 36px; } }
+    @media (min-width: 1024px) { .section-title { font-size: 40px; } }
+
+    /* Stacked section header (eyebrow → title + copy) */
+    .module-head {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      margin-bottom: 48px;
+    }
+    .module-title {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .module-title p {
+      margin: 0;
+      max-width: 480px;
+      font-size: 16px;
+      color: var(--ink-muted);
+    }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      background: var(--surface);
+      border-bottom: 1px solid var(--hero-edge);
+      padding: 76px 0 64px;
+      text-align: center;
+    }
+    @media (min-width: 640px) { .hero { padding: 100px 0; } }
+    /* Hero background glow */
+    .hero-glow { position: absolute; inset: 0; pointer-events: none; }
+    .hero-glow span {
+      position: absolute;
+      bottom: 0;
+      border-radius: 50%;
+      opacity: 0.9;
+      mix-blend-mode: multiply;
+      filter: blur(100px);
+      transform: translate(-50%, 50%);
+    }
+    .hero-glow .glow-left { left: calc(50% - 155px); width: 817px; height: 130px; background: var(--hero-glow-left); }
+    .hero-glow .glow-right { left: calc(50% + 334px); width: 747px; height: 119px; background: var(--hero-glow-right); }
+    .hero .container { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
+
+    h1 {
+      font-size: 48px;
+      line-height: 1;
+      max-width: 720px;
+      margin-top: 20px;
+    }
+    @media (min-width: 640px) { h1 { font-size: 60px; } }
+    @media (min-width: 1024px) { h1 { font-size: 64px; } }
+
+    .hero-lede {
+      font-size: 16px;
+      color: var(--ink-muted);
+      max-width: 680px;
+      margin: 24px 0 0;
+    }
+    @media (min-width: 640px) { .hero-lede { font-size: 18px; } }
+
+    /* Cloudflare domain checker */
+    .cf-checker {
+      margin-top: 56px;
+      width: 100%;
+      max-width: 620px;
+      text-align: left;
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: 0 0 0 8px var(--card-frame);
+      filter: drop-shadow(0 11.49px 17.24px var(--card-drop));
+    }
+    @media (min-width: 640px) {
+      .cf-checker { box-shadow: 0 0 0 12px var(--card-frame); }
+    }
+
+    .cf-checker-label {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink);
+      margin-bottom: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .help-tip {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 1px solid var(--outline);
+      background: var(--surface);
+      color: var(--ink-muted);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: help;
+      flex-shrink: 0;
+    }
+
+    .help-tip:hover,
+    .help-tip:focus {
+      border-color: var(--ink);
+      color: var(--ink);
+      outline: none;
+    }
+
+    .help-tip-bubble {
+      visibility: hidden;
+      opacity: 0;
+      pointer-events: none;
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 10px);
+      transform: translateX(-50%);
+      width: 280px;
+      padding: 10px 12px;
+      border-radius: var(--radius);
+      background: var(--ink-dark);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.5;
+      box-shadow: var(--shadow);
+      transition: opacity 0.15s ease;
+      z-index: 30;
+    }
+
+    .help-tip:hover .help-tip-bubble,
+    .help-tip:focus .help-tip-bubble {
+      visibility: visible;
+      opacity: 1;
+    }
+
+    .cf-checker-form {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .cf-input {
+      flex: 1;
+      min-width: 210px;
+      height: 40px;
+      padding: 0 16px;
+      border: 1px solid var(--outline);
+      border-radius: var(--pill);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      background: var(--bg);
+      outline: none;
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+    .cf-input::placeholder { color: var(--ink-faint); }
+    .cf-input:focus {
+      border-color: var(--ink);
+      background: var(--surface);
+    }
+
+    .cf-result {
+      display: none;
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: var(--radius);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .cf-result.visible { display: block; }
+    .cf-result.res-yes { background: var(--allow-soft); border: 1px solid var(--allow-border); color: var(--allow); }
+    .cf-result.res-dns { background: var(--warn-soft); border: 1px solid var(--warn-border); color: var(--warn); }
+    .cf-result.res-no  { background: var(--bg); border: 1px solid var(--border); color: var(--ink-muted); }
+    .cf-result strong { font-weight: 600; }
+    .cf-result a { color: inherit; font-weight: 600; }
+
+    /* Why cards: collapsed-border grid */
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      border-left: 1px solid var(--border);
+      border-top: 1px solid var(--border);
+    }
+    @media (max-width: 720px) { .cards { grid-template-columns: 1fr; } }
+
+    /* Icon top, text pinned to the bottom */
+    .card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 40px;
+      padding: 32px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    @media (min-width: 721px) { .card { min-height: 280px; } }
+    .card-body { display: flex; flex-direction: column; gap: 12px; }
+    .card-icon { width: 40px; height: 40px; object-fit: contain; flex-shrink: 0; }
+    .card h3 { font-size: 20px; line-height: 1.2; }
+    .card p { font-size: 16px; color: var(--ink-muted); margin: 0; }
+
+    /* Interactive Stage */
+    .stage-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      box-shadow: var(--shadow-soft);
+    }
+    @media (max-width: 640px) { .stage-card { padding: 18px; } }
+
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 20px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--line-strong);
+    }
+
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: var(--pill);
+      border: 1px solid var(--border);
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .seg-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 34px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      padding: 0 14px;
+      border-radius: var(--pill);
+      cursor: pointer;
+      transition: background-color 0.18s, color 0.18s, border-color 0.18s;
+    }
+
+    .seg-btn:hover { color: var(--ink); }
+    .seg-btn.active,
+    .seg-btn.active-accent {
+      background: var(--ink);
+      color: #FFFFFF;
+    }
+    .seg-btn.active-accent:hover,
+    .seg-btn.active:hover { background: var(--ink-hover); color: #FFFFFF; }
+    /* Suggested next step: white pill with a coral dot. */
+    .seg-btn.next-hint {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--outline);
+    }
+    .seg-btn.next-hint::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--coral);
+    }
+    .seg-btn.next-hint:hover { border-color: var(--outline-hover); }
+    .seg-arrow {
+      display: inline-flex;
+      align-items: center;
+      color: var(--ink-faint);
+      font-size: 14px;
+      padding: 0 2px;
+      user-select: none;
+    }
+    /* Phones: stack the stages instead of wrapping the pill track. */
+    @media (max-width: 640px) {
+      .segmented { display: flex; flex-direction: column; align-items: stretch; border-radius: 20px; }
+      .seg-arrow { display: none; }
+      .seg-btn { justify-content: center; }
+    }
+
+    .sample-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .sample-label {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      margin-right: 2px;
+    }
+
+    .pill {
+      height: 32px;
+      padding: 0 14px;
+      border-radius: var(--pill);
+      border: 1px solid var(--outline);
+      background: transparent;
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      cursor: pointer;
+      transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+    }
+    .pill:hover { border-color: var(--outline-hover); }
+    .pill.active { background: var(--ink); color: #FFFFFF; border-color: var(--ink); }
+
+    /* Vertical Flow + Horizontal Branch to Decision History UI */
+    .flow-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 0.96fr) 98px minmax(0, 1.18fr);
+      gap: 0;
+      align-items: stretch;
+    }
+
+    .flow-layout.solo {
+      grid-template-columns: minmax(0, 520px);
+      justify-content: center;
+    }
+
+    .flow-layout.solo .h-connector,
+    .flow-layout.solo .musubi-ui-wrap {
+      display: none;
+    }
+
+    @media (max-width: 860px) {
+      .flow-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    }
+
+    .vertical-spine {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .box {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      background: var(--bg);
+      transition: background-color 0.3s ease, border-color 0.3s ease;
+      position: relative;
+    }
+
+    .box-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px 10px;
+      margin-bottom: 6px;
+    }
+
+    .box-title {
+      font-family: var(--font-heading);
+      font-weight: 500;
+      font-size: 16px;
+      color: var(--ink);
+    }
+
+    .box-sub {
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    .badge {
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: var(--pill);
+      font-weight: 500;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .badge-neutral { background: var(--surface); color: var(--ink-muted); border-color: var(--border); }
+    .badge-green   { background: var(--allow-soft); color: var(--allow); border-color: var(--allow-border); }
+    .badge-red     { background: var(--block-soft); color: var(--block); border-color: var(--block-border); }
+    .badge-blue    { background: var(--info-soft); color: var(--info); border-color: var(--info-border); }
+    .badge-amber   { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+
+    .payload-quote {
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    .payload-quote code {
+      font-size: 12px;
+      color: var(--ink-muted);
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    /* Cloudflare box with sliding Musubi Worker */
+    .cf-box {
+      background: var(--surface);
+    }
+
+    .worker-slot {
+      overflow: hidden;
+      max-height: 0;
+      opacity: 0;
+      transform: translateX(-18px);
+      transition: max-height 0.38s ease, opacity 0.32s ease, transform 0.38s ease, margin-top 0.3s ease;
+      margin-top: 0;
+    }
+
+    .worker-slot.open {
+      max-height: 180px;
+      opacity: 1;
+      transform: translateX(0);
+      margin-top: 12px;
+    }
+
+    .worker-inner {
+      background: var(--info-soft);
+      border: 1px solid var(--info-border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      transition: background-color 0.25s, border-color 0.25s;
+    }
+
+    .worker-inner.state-allow { background: var(--allow-soft); border-color: var(--allow-border); }
+    .worker-inner.state-allow .worker-inner-title,
+    .worker-inner.state-allow .worker-inner-desc { color: var(--allow); }
+
+    .worker-inner.state-warn { background: var(--warn-soft); border-color: var(--warn-border); }
+    .worker-inner.state-warn .worker-inner-title,
+    .worker-inner.state-warn .worker-inner-desc { color: var(--warn); }
+
+    .worker-inner.state-block { background: var(--block-soft); border-color: var(--block-border); }
+    .worker-inner.state-block .worker-inner-title,
+    .worker-inner.state-block .worker-inner-desc { color: var(--block); }
+
+    .worker-inner-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+
+    .worker-inner-title {
+      font-family: var(--font-heading);
+      font-weight: 500;
+      font-size: 14px;
+      color: var(--info);
+    }
+
+    .worker-inner-desc {
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    /* Vertical Arrows */
+    .v-arrow {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 0;
+      position: relative;
+      min-height: 46px;
+    }
+
+    .v-line {
+      width: 2px;
+      height: 28px;
+      background: var(--connector);
+      position: relative;
+      transition: background-color 0.25s;
+    }
+
+    .v-line::after {
+      content: "";
+      position: absolute;
+      bottom: -5px;
+      left: -4px;
+      border-left: 5px solid transparent;
+      border-right: 5px solid transparent;
+      border-top: 7px solid var(--connector);
+      transition: border-top-color 0.25s;
+    }
+
+    .v-arrow.flow-green .v-line { background: var(--allow-line); }
+    .v-arrow.flow-green .v-line::after { border-top-color: var(--allow-line); }
+
+    .v-arrow.flow-red .v-line {
+      background: repeating-linear-gradient(to bottom, var(--coral) 0 4px, transparent 4px 8px);
+    }
+    .v-arrow.flow-red .v-line::after { border-top-color: var(--coral); }
+
+    .v-arrow.flow-blocked .v-line {
+      background: repeating-linear-gradient(to bottom, var(--connector) 0 4px, transparent 4px 8px);
+    }
+    .v-arrow.flow-blocked .v-line::after { border-top-color: var(--connector); }
+
+    .arrow-pill {
+      position: absolute;
+      left: 50%;
+      transform: translateX(14px);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 2px 10px;
+      border-radius: var(--pill);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+    .arrow-pill.pill-blocked { background: var(--block-soft); border-color: var(--block-border); color: var(--block); }
+    .arrow-pill.pill-green { background: var(--allow-soft); border-color: var(--allow-border); color: var(--allow); }
+
+    /* Origin states */
+    .box.state-ok { border-color: var(--allow-border); background: var(--allow-soft); }
+    .box.state-bad { border-color: var(--block-border); background: var(--block-soft); }
+    .box.state-protected { border-color: var(--allow-border); background: var(--allow-soft); }
+
+    /* Horizontal arrow from Musubi Worker to Musubi Decision History */
+    .h-connector {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      align-self: start;
+      padding: 0 4px 0 0;
+      margin-left: -18px;
+      position: relative;
+      z-index: 2;
+      transition: opacity 0.3s ease, margin-top 0.25s ease;
+    }
+
+    .h-connector.dimmed { opacity: 0.25; }
+
+    .h-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      margin-bottom: 6px;
+      padding-left: 18px;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .h-line {
+      width: 100%;
+      height: 2px;
+      background: var(--connector);
+      position: relative;
+      transition: background-color 0.25s;
+    }
+
+    .h-line::after {
+      content: "";
+      position: absolute;
+      right: -2px;
+      top: -4px;
+      border-top: 5px solid transparent;
+      border-bottom: 5px solid transparent;
+      border-left: 7px solid var(--connector);
+      transition: border-left-color 0.25s;
+    }
+
+    .h-connector.active-green .h-line { background: var(--allow-line); }
+    .h-connector.active-green .h-line::after { border-left-color: var(--allow-line); }
+    .h-connector.active-amber .h-line { background: var(--warn-line); }
+    .h-connector.active-amber .h-line::after { border-left-color: var(--warn-line); }
+    .h-connector.active-red .h-line { background: var(--coral); }
+    .h-connector.active-red .h-line::after { border-left-color: var(--coral); }
+
+    .h-return {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      margin-top: 14px;
+    }
+
+    .h-return.visible { display: flex; }
+
+    .h-line-left {
+      width: 100%;
+      height: 2px;
+      background: var(--allow-line);
+      position: relative;
+      transition: background-color 0.25s;
+    }
+
+    .h-line-left::before {
+      content: "";
+      position: absolute;
+      left: -2px;
+      top: -4px;
+      border-top: 5px solid transparent;
+      border-bottom: 5px solid transparent;
+      border-right: 7px solid var(--allow-line);
+      transition: border-right-color 0.25s;
+    }
+
+    .h-return.ret-red .h-line-left { background: var(--coral); }
+    .h-return.ret-red .h-line-left::before { border-right-color: var(--coral); }
+    .h-return.ret-amber .h-line-left { background: var(--warn-line); }
+    .h-return.ret-amber .h-line-left::before { border-right-color: var(--warn-line); }
+
+    .h-return-label {
+      font-size: 11px;
+      font-weight: 600;
+      margin-top: 6px;
+      padding-left: 18px;
+      color: var(--allow);
+      white-space: nowrap;
+    }
+    .h-return.ret-red .h-return-label { color: var(--block); }
+    .h-return.ret-amber .h-return-label { color: var(--warn); }
+
+    @media (max-width: 860px) {
+      .h-connector { padding: 4px 0 !important; margin-left: 0; justify-content: center; }
+      .h-return { display: none !important; }
+      .h-line { width: 2px; height: 24px; }
+      .h-line::after {
+        right: auto;
+        left: -4px;
+        top: auto;
+        bottom: -5px;
+        border-left: 5px solid transparent;
+        border-right: 5px solid transparent;
+        border-top: 7px solid var(--connector);
+        border-bottom: none;
+      }
+    }
+
+    /* Mini Musubi Decision History UI */
+    .musubi-ui-wrap {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      align-self: start;
+      transition: margin-top 0.2s ease;
+    }
+
+    .musubi-ui {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      transition: opacity 0.3s ease, border-color 0.3s ease;
+    }
+
+    .musubi-ui.dimmed {
+      opacity: 0.45;
+      border-style: dashed;
+      box-shadow: none;
+    }
+
+    .ui-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .ui-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .ui-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--connector);
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--allow);
+      background: var(--allow-soft);
+      padding: 2px 8px;
+      border-radius: var(--pill);
+    }
+
+    .live-pill.idle {
+      color: var(--ink-muted);
+      background: var(--border-soft);
+    }
+
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .ui-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .ui-stat {
+      padding: 10px 12px;
+      border-right: 1px solid var(--border);
+    }
+    .ui-stat:last-child { border-right: none; }
+
+    .ui-stat-label {
+      font-size: 11px;
+      color: var(--ink-muted);
+      margin-bottom: 2px;
+    }
+
+    .ui-stat-val {
+      font-family: var(--font-heading);
+      font-size: 16px;
+      font-weight: 500;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+    }
+
+    .ui-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .ui-table th {
+      text-align: left;
+      padding: 7px 10px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .ui-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-soft);
+      vertical-align: middle;
+    }
+
+    .ui-table tr:last-child td { border-bottom: none; }
+
+    .ui-row-new {
+      background: var(--warn-soft);
+      animation: rowPop 0.35s ease;
+    }
+    .ui-row-new.row-allow { background: var(--allow-soft); }
+    .ui-row-new.row-block { background: var(--block-soft); }
+
+    .ui-row-muted {
+      color: var(--ink-muted);
+      opacity: 0.72;
+    }
+
+    .ui-empty {
+      text-align: center;
+      padding: 18px 10px;
+    }
+
+    @keyframes rowPop {
+      from { opacity: 0; transform: translateY(-4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .ui-clip {
+      max-width: 126px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: block;
+    }
+
+    .ui-mini-badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: var(--pill);
+      font-weight: 500;
+      white-space: nowrap;
+      display: inline-block;
+      border: 1px solid transparent;
+    }
+
+    .ui-caption {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 10px;
+      line-height: 1.5;
+    }
+
+    /* Collapsible Advanced Drawer */
+    .advanced-toggle {
+      margin-top: 24px;
+      border-top: 1px solid var(--line-strong);
+      padding-top: 16px;
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      color: var(--ink-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .link-btn:hover { color: var(--ink); }
+
+    .advanced-panel {
+      display: none;
+      margin-top: 16px;
+    }
+    .advanced-panel.open { display: block; }
+
+    .adv-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 720px) {
+      .adv-grid { grid-template-columns: 1fr; }
+    }
+
+    .adv-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .adv-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink);
+      margin-bottom: 10px;
+    }
+    .adv-label strong {
+      font-family: var(--font-heading);
+      font-weight: 500;
+      font-size: 16px;
+    }
+
+    .adv-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .adv-note {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 6px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--ink);
+      cursor: pointer;
+    }
+
+    pre {
+      margin: 0;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      padding: 12px 14px;
+      border-radius: var(--radius);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+
+    @keyframes hopPulse {
+      0%   { box-shadow: 0 0 0 0 rgba(105, 126, 255, 0.28); }
+      70%  { box-shadow: 0 0 0 7px rgba(105, 126, 255, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(105, 126, 255, 0); }
+    }
+
+    .pulse-hop {
+      animation: hopPulse 0.45s ease-out;
+    }
+
+    .user-error-preview {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid var(--block-border);
+      font-size: 13px;
+      color: var(--block);
+    }
+
+    .user-error-preview.visible { display: block; }
+    .user-error-preview strong { display: block; font-size: 12px; font-weight: 600; margin-bottom: 2px; }
+
+    /* Closing CTA */
+    .cta {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      min-height: 547px;
+      padding: 64px 0;
+      border-bottom: 1px solid var(--line);
+      text-align: center;
+    }
+    .cta-bg {
+      position: absolute;
+      inset: 0;
+      margin: 0 auto;
+      width: 100%;
+      max-width: 1248px;
+      background: url("images/cta-bg.svg") center / cover no-repeat;
+      pointer-events: none;
+    }
+    .cta .container { position: relative; display: flex; flex-direction: column; align-items: center; gap: 32px; }
+    .cta-copy { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+    /* Wide max-width so the headline sits on one line */
+    .cta h2 {
+      font-size: 36px;
+      line-height: 1.1;
+      max-width: 860px;
+    }
+    @media (min-width: 640px) { .cta h2 { font-size: 48px; line-height: 1; } }
+    @media (min-width: 1024px) { .cta h2 { font-size: 64px; } }
+    .cta p { margin: 0; max-width: 560px; font-size: 18px; color: var(--ink-muted); }
+    .cta-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+    .btn-on-backdrop { background: var(--backdrop-button); border-color: var(--outline); }
+    .btn-on-backdrop:hover { background: var(--surface); border-color: var(--outline); }
+
+    footer {
+      padding: 28px 0 40px;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+    .footer-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .footer-brand { display: inline-flex; align-items: center; gap: 12px; }
+    .footer-brand svg { height: 18px; width: auto; display: block; }
+    .footer-links { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+    .footer-links a { color: var(--ink-muted); text-decoration: none; font-weight: 500; }
+    .footer-links a:hover { color: var(--ink); text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="frame-guides" aria-hidden="true"></div>
+
+  <header>
+    <div class="container nav">
+      <a class="brand" href="https://www.musubilabs.ai" aria-label="Musubi">
+        <svg viewBox="0 0 95 25" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M20.8543 22.6419H16.5909V14.7413C16.5909 13.0555 15.871 12.2112 14.4312 12.2112C12.9914 12.2112 12.2421 13.0541 12.2421 14.7413V22.6419H7.9787V14.7413C7.9787 12.5816 8.53225 10.9573 9.64074 9.867C10.7492 8.77807 12.203 8.23291 14.0034 8.23291C16.0499 8.23291 17.6127 8.96259 18.6932 10.4219H18.7505C19.8311 8.96259 21.3939 8.23291 23.4403 8.23291C25.2407 8.23291 26.6945 8.77807 27.803 9.867C28.9115 10.9573 29.4664 12.5816 29.4664 14.7413V22.6419H25.203V14.7413C25.203 13.0555 24.4733 12.2112 23.014 12.2112C21.5546 12.2112 20.8543 13.0541 20.8543 14.7413V22.6419Z" fill="currentColor"/>
+          <path d="M40.2896 15.8779V8.60205H44.5531V15.8779C44.5531 18.1899 43.9282 19.9568 42.6771 21.1785C41.4261 22.4002 39.7403 23.0111 37.6183 23.0111C35.4964 23.0111 33.7854 22.4002 32.5455 21.1785C31.3042 19.9568 30.6836 18.1899 30.6836 15.8779V8.60205H34.947V15.8779C34.947 17.9816 35.8375 19.0328 37.6183 19.0328C39.3992 19.0328 40.2896 17.9816 40.2896 15.8779Z" fill="currentColor"/>
+          <path d="M57.0496 12.7801H52.8994C52.7862 12.098 52.283 11.7569 51.3925 11.7569C50.3875 11.7569 49.8857 12.1553 49.8857 12.9507C49.8857 13.254 50.0702 13.486 50.4406 13.6468C50.8096 13.8075 51.2695 13.9166 51.8189 13.9739C52.3682 14.0312 52.9651 14.1346 53.6095 14.287C54.2539 14.4394 54.8508 14.6323 55.4002 14.8699C55.9495 15.1075 56.4094 15.5185 56.7784 16.1056C57.1475 16.6927 57.3334 17.4224 57.3334 18.2946C57.3334 19.6785 56.784 20.8094 55.6853 21.6914C54.5866 22.5721 53.1371 23.0124 51.3366 23.0124C49.5362 23.0124 48.1202 22.5818 47.0312 21.7194C45.9409 20.8569 45.3776 19.7442 45.3398 18.3799H49.546C49.5641 19.1194 50.1429 19.4884 51.2793 19.4884C51.9237 19.4884 52.3738 19.3892 52.6296 19.1907C52.8854 18.9922 53.0126 18.693 53.0126 18.296C53.0126 17.9927 52.8281 17.7607 52.4591 17.5999C52.0901 17.4391 51.6302 17.3301 51.0808 17.2728C50.5315 17.2155 49.9346 17.1121 49.2902 16.9597C48.6458 16.8087 48.0489 16.6144 47.4995 16.3768C46.9502 16.1405 46.4903 15.7282 46.1212 15.1411C45.7522 14.554 45.5663 13.8243 45.5663 12.9521C45.5663 11.5878 46.0919 10.4611 47.1445 9.56925C48.1957 8.67882 49.5837 8.23291 51.3087 8.23291C53.0336 8.23291 54.3867 8.66345 55.4295 9.52592C56.4709 10.3884 57.0119 11.4731 57.0496 12.7801Z" fill="currentColor"/>
+          <path d="M67.6607 15.8779V8.60205H71.9242V15.8779C71.9242 18.1899 71.2993 19.9568 70.0482 21.1785C68.7972 22.4002 67.1114 23.0111 64.9894 23.0111C62.8675 23.0111 61.1565 22.4002 59.9166 21.1785C58.6753 19.9568 58.0547 18.1899 58.0547 15.8779V8.60205H62.3181V15.8779C62.3181 17.9816 63.2086 19.0328 64.9894 19.0328C66.7703 19.0328 67.6607 17.9816 67.6607 15.8779Z" fill="currentColor"/>
+          <path d="M73.1401 15.4797V2.46289H77.4035V10.0518H77.4608C78.3317 8.83988 79.668 8.23322 81.4685 8.23322C82.2457 8.23322 83.0173 8.37999 83.7847 8.67354C84.5521 8.96709 85.272 9.39762 85.9444 9.96655C86.6167 10.5355 87.1619 11.3127 87.5785 12.2968C87.995 13.2823 88.2033 14.3907 88.2033 15.6223C88.2033 17.7638 87.4974 19.5306 86.0856 20.9229C84.6737 22.3152 82.8593 23.0113 80.6423 23.0113C78.4253 23.0113 76.597 22.3291 75.2131 20.9648C73.8292 19.6005 73.1387 17.7721 73.1387 15.4797H73.1401ZM78.2981 18.0797C78.895 18.7143 79.6764 19.0316 80.6423 19.0316C81.6082 19.0316 82.3896 18.7143 82.9865 18.0797C83.5834 17.445 83.8811 16.6259 83.8811 15.6209C83.8811 14.6158 83.5834 13.7981 82.9865 13.162C82.3896 12.5274 81.6082 12.2101 80.6423 12.2101C79.6764 12.2101 78.8936 12.5274 78.2981 13.162C77.7013 13.7967 77.4021 14.6158 77.4021 15.6209C77.4021 16.6259 77.6999 17.445 78.2981 18.0797Z" fill="currentColor"/>
+          <path d="M93.2849 6.54153C92.7537 7.06293 92.1093 7.32293 91.3516 7.32293C90.594 7.32293 89.9496 7.06293 89.4184 6.54153C88.8872 6.02013 88.623 5.37153 88.623 4.59433C88.623 3.81712 88.8886 3.16852 89.4184 2.64712C89.9482 2.12572 90.5926 1.86572 91.3516 1.86572C92.1107 1.86572 92.7537 2.12572 93.2849 2.64712C93.8147 3.16852 94.0803 3.81712 94.0803 4.59433C94.0803 5.37153 93.8147 6.02013 93.2849 6.54153ZM93.4834 22.642H89.2199V8.60196H93.4834V22.642Z" fill="currentColor"/>
+        </svg>
+        <span class="brand-for">for Cloudflare</span>
+      </a>
+      <div class="nav-actions">
+        <a class="btn btn-nav btn-outline" href="https://github.com/musubi-labs/musubi-cloudflare-moderation-worker/blob/main/QUICKSTART.md">5-minute Quickstart</a>
+        <a class="btn btn-nav btn-primary" href="https://github.com/musubi-labs/musubi-cloudflare-moderation-worker">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-glow" aria-hidden="true"><span class="glow-left"></span><span class="glow-right"></span></div>
+      <div class="container">
+        <span class="eyebrow"><span class="dot"></span>AI Content Moderation for Cloudflare</span>
+        <h1>Add AI moderation in 5 minutes with no code.</h1>
+        <p class="hero-lede">
+          If your app already runs behind Cloudflare, deploy Musubi at the edge in shadow mode with zero latency — then block harmful posts, explicit uploads, and AI-generated spam before they reach your servers.
+        </p>
+
+        <div class="cf-checker">
+          <label class="cf-checker-label" for="cf-domain-input">
+            Not sure if your app is behind Cloudflare? Check your domain:
+            <span class="help-tip" tabindex="0" role="button" aria-label="Tip on which subdomain to check">?
+              <span class="help-tip-bubble">Enter the subdomain that serves your app backend or uploads (for example, <code>api.yourapp.com</code> or <code>app.yourapp.com</code>). Marketing sites and app backends often use different DNS.</span>
+            </span>
+          </label>
+          <form class="cf-checker-form" id="cf-checker-form">
+            <input
+              class="cf-input"
+              id="cf-domain-input"
+              type="text"
+              placeholder="e.g. yourapp.com or api.yourapp.com"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button class="btn btn-primary" id="cf-check-btn" type="submit">Check domain</button>
+          </form>
+          <div class="cf-result" id="cf-result"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band-white">
+      <div class="container">
+        <div class="module-head">
+          <span class="eyebrow"><span class="dot"></span>Why Cloudflare First</span>
+          <div class="module-title">
+            <h2 class="section-title">Why teams start here</h2>
+            <p>No new services to stand up. Musubi runs inside the Cloudflare edge you already have.</p>
+          </div>
+        </div>
+        <div class="cards">
+          <div class="card">
+            <img class="card-icon" src="images/icons/ico-skip.png" alt="" width="40" height="40" />
+            <div class="card-body">
+              <h3>Skip the engineering sprint</h3>
+              <p>Turn on Musubi through Cloudflare in minutes — with no changes to your app, servers, or user interface.</p>
+            </div>
+          </div>
+          <div class="card">
+            <img class="card-icon" src="images/icons/Test.png" alt="" width="40" height="40" />
+            <div class="card-body">
+              <h3>Test safely on real traffic</h3>
+              <p>Start in shadow mode on a slice of live traffic with zero user impact. Turn on blocking only when you trust the results.</p>
+            </div>
+          </div>
+          <div class="card">
+            <img class="card-icon" src="images/icons/ico-policy.png" alt="" width="40" height="40" />
+            <div class="card-body">
+              <h3>Own your policies in plain English</h3>
+              <p>Write, evaluate, and deploy custom moderation policies directly in Musubi — no engineering tickets or redeploys needed.</p>
+            </div>
+          </div>
+          <div class="card">
+            <img class="card-icon" src="images/icons/Unlock.png" alt="" width="40" height="40" />
+            <div class="card-body">
+              <h3>Unlock the full Trust &amp; Safety stack</h3>
+              <p>Add CSAM and CSAI screening, EU DSA compliance, AI-content and deepfake detection, and moderator queues with appeals — all without waiting on engineering.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="container">
+        <div class="module-head">
+          <span class="eyebrow"><span class="dot"></span>Interactive Walkthrough</span>
+          <div class="module-title">
+            <h2 class="section-title">See how it works</h2>
+            <p>Follow a user's post or photo through Cloudflare across each stage below.</p>
+          </div>
+        </div>
+
+        <div class="stage-card">
+          <div class="top-bar">
+            <div>
+              <div class="segmented" id="stage-tabs">
+                <button class="seg-btn active" data-stage="without">1. Without Musubi</button>
+                <span class="seg-arrow">→</span>
+                <button class="seg-btn next-hint" data-stage="shadow">2. Add Musubi (Shadow · 0 ms)</button>
+                <span class="seg-arrow">→</span>
+                <button class="seg-btn" data-stage="block">3. Turn on Blocking</button>
+              </div>
+            </div>
+
+            <div class="sample-row" id="sample-pills">
+              <span class="sample-label">Try:</span>
+              <button class="pill active" data-sample="harassment">Harmful comment</button>
+              <button class="pill" data-sample="nsfw_image">Explicit photo</button>
+              <button class="pill" data-sample="clean">Safe post</button>
+            </div>
+          </div>
+
+          <div class="flow-layout solo" id="flow-layout">
+            <!-- Main vertical request flow -->
+            <div class="vertical-spine">
+              <!-- 1. User -->
+              <div class="box" id="box-user">
+                <div class="box-head">
+                  <span class="box-title">1. User submits content</span>
+                  <span class="badge badge-neutral" id="user-response-badge">Posted</span>
+                </div>
+                <div class="payload-quote" id="payload-quote"></div>
+                <div class="user-error-preview" id="user-error-preview"></div>
+              </div>
+
+              <div class="v-arrow flow-green" id="arrow-1">
+                <div class="v-line"></div>
+              </div>
+
+              <!-- 2. Cloudflare Edge -->
+              <div class="box cf-box" id="box-cf">
+                <div class="box-head">
+                  <span class="box-title">2. Cloudflare Edge</span>
+                  <span class="badge badge-neutral" id="cf-latency-badge">Already in front of your app</span>
+                </div>
+                <div class="box-sub" id="cf-sub">Routes traffic to your servers today.</div>
+
+                <div class="worker-slot" id="worker-slot">
+                  <div class="worker-inner" id="worker-inner">
+                    <div class="worker-inner-head">
+                      <span class="worker-inner-title">Musubi Worker</span>
+                      <span class="badge badge-neutral" id="worker-mode-badge">shadow</span>
+                    </div>
+                    <div class="worker-inner-desc" id="worker-desc">
+                      Forwards the request immediately and checks it against your Musubi Workflow in the background.
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="v-arrow flow-green" id="arrow-2">
+                <div class="v-line"></div>
+                <span class="arrow-pill" id="arrow-2-label">Forwarded to origin</span>
+              </div>
+
+              <!-- 3. Your Origin Server -->
+              <div class="box" id="box-origin">
+                <div class="box-head">
+                  <span class="box-title">3. Your Origin Server</span>
+                  <span class="badge badge-neutral" id="origin-badge">Unchanged</span>
+                </div>
+                <div class="box-sub" id="origin-sub">Receives the request directly.</div>
+              </div>
+            </div>
+
+            <!-- Horizontal arrow from Musubi Worker to Decision History UI -->
+            <div class="h-connector dimmed" id="h-connector">
+              <span class="h-label" id="h-label">Not connected</span>
+              <div class="h-line"></div>
+              <div class="h-return" id="h-return">
+                <div class="h-line-left"></div>
+                <span class="h-return-label" id="h-return-label">Allow</span>
+              </div>
+            </div>
+
+            <!-- Mini Musubi Decision History UI -->
+            <div class="musubi-ui-wrap">
+              <div class="musubi-ui dimmed" id="musubi-ui">
+                <div class="ui-topbar">
+                  <span class="ui-dots">
+                    <span class="ui-dot"></span>
+                    <span class="ui-dot"></span>
+                    <span class="ui-dot"></span>
+                    <span style="margin-left:6px;">Musubi · Decision History</span>
+                  </span>
+                  <span class="live-pill idle" id="ui-live-pill">
+                    <span class="live-dot"></span>
+                    <span id="ui-live-text">Waiting</span>
+                  </span>
+                </div>
+
+                <div class="ui-stats">
+                  <div class="ui-stat">
+                    <div class="ui-stat-label">Evaluated (24h)</div>
+                    <div class="ui-stat-val" id="stat-eval">—</div>
+                  </div>
+                  <div class="ui-stat">
+                    <div class="ui-stat-label">Flagged</div>
+                    <div class="ui-stat-val" id="stat-flagged">—</div>
+                  </div>
+                  <div class="ui-stat">
+                    <div class="ui-stat-label">Median</div>
+                    <div class="ui-stat-val" id="stat-latency">—</div>
+                  </div>
+                </div>
+
+                <table class="ui-table">
+                  <thead>
+                    <tr>
+                      <th>Content</th>
+                      <th>Verdict</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ui-tbody">
+                    <tr class="ui-row-muted">
+                      <td colspan="3" class="ui-empty">
+                        Add Musubi in Shadow mode to see live decisions stream in here.
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="ui-caption" id="ui-caption">
+                Review every verdict, check false-positive rates, and tune policies in shadow mode before turning on blocking.
+              </div>
+            </div>
+          </div>
+
+          <!-- Collapsible Advanced Controls -->
+          <div class="advanced-toggle">
+            <button class="link-btn" id="adv-toggle-btn" type="button">
+              <span id="adv-caret">▸</span> Advanced options (rollout %, webhook &amp; silent-drop modes)
+            </button>
+
+            <div class="advanced-panel" id="adv-panel">
+              <div class="adv-grid">
+                <div class="adv-box">
+                  <div class="adv-label">Blocking behavior (Step 3)</div>
+                  <div class="adv-pills" id="extra-modes">
+                    <button class="pill active" data-extramode="block">Block with your error</button>
+                    <button class="pill" data-extramode="allow_and_callback">Allow + async webhook (0 ms)</button>
+                    <button class="pill" data-extramode="silent_drop">Silent drop (for bots)</button>
+                  </div>
+                </div>
+
+                <div class="adv-box">
+                  <div class="adv-label">
+                    <span>Gradual rollout</span>
+                    <strong id="rollout-val">100%</strong>
+                  </div>
+                  <input id="rollout-slider" type="range" min="0" max="100" step="1" value="100" />
+                  <div class="adv-note" id="rollout-note">
+                    Dial any mode from 1% to 100% (sticky per user ID) with one setting.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta">
+      <div class="cta-bg" aria-hidden="true"></div>
+      <div class="container">
+        <div class="cta-copy">
+          <h2>Ready to try it on one route?</h2>
+          <p>Get a trial API key and starter workflow from our team, then deploy in shadow mode in 5 minutes.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn btn-lg btn-primary" href="mailto:sales@musubilabs.ai?subject=Cloudflare%20Moderation%20Trial%20API%20Key">Request a trial API key</a>
+          <a class="btn btn-lg btn-on-backdrop" href="https://github.com/musubi-labs/musubi-cloudflare-moderation-worker/blob/main/QUICKSTART.md">5-minute Quickstart</a>
+          <a class="btn btn-lg btn-on-backdrop" href="https://deploy.workers.cloudflare.com/?url=https://github.com/musubi-labs/musubi-cloudflare-moderation-worker">Deploy to Cloudflare</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-row">
+      <span class="footer-brand">Musubi Labs — Edge Moderation for Cloudflare</span>
+      <nav class="footer-links" aria-label="Documentation">
+        <a href="https://github.com/musubi-labs/musubi-cloudflare-moderation-worker/blob/main/QUICKSTART.md">Quickstart</a>
+        <a href="https://github.com/musubi-labs/musubi-cloudflare-moderation-worker/blob/main/docs/reference.md">Reference</a>
+        <a href="https://github.com/musubi-labs/musubi-cloudflare-moderation-worker">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    const SAMPLES = {
+      harassment: {
+        route: "POST /api/comments",
+        preview: '"You are pathetic, delete your account and disappear."',
+        hasMedia: false,
+        verdict: "REJECT",
+        category: "Harassment",
+        reason: "Direct personal attacks are not allowed in our community.",
+      },
+      nsfw_image: {
+        route: "POST /api/upload",
+        preview: 'Photo upload: profile.jpg (412 KB) — caption: "New profile pic"',
+        hasMedia: true,
+        verdict: "REJECT",
+        category: "Explicit",
+        reason: "Explicit imagery is not permitted on profile photos.",
+      },
+      clean: {
+        route: "POST /api/posts",
+        preview: '"Anyone up for a weekend hike near Marin?"',
+        hasMedia: false,
+        verdict: "ALLOW",
+        category: null,
+        reason: null,
+      },
+    };
+
+    let state = {
+      stage: "without", // "without" | "shadow" | "block" | "allow_and_callback" | "silent_drop"
+      sample: "harassment",
+      rollout: 100,
+    };
+    let lastRowKey = "";
+
+    function pulseFlow(hasMusubi, blocks) {
+      const hops = [
+        document.getElementById("box-user"),
+        document.getElementById("box-cf"),
+        hasMusubi ? document.getElementById("musubi-ui") : document.getElementById("box-origin"),
+      ];
+      if (hasMusubi && !blocks) hops.push(document.getElementById("box-origin"));
+      hops.forEach((el, idx) => {
+        if (!el) return;
+        el.classList.remove("pulse-hop");
+        setTimeout(() => {
+          void el.offsetWidth;
+          el.classList.add("pulse-hop");
+        }, idx * 140);
+      });
+    }
+
+    function render(animate = false) {
+      const s = SAMPLES[state.sample];
+      const st = state.stage;
+      const isViolation = s.verdict === "REJECT";
+      const hasMusubi = st !== "without";
+      const inRollout = state.rollout > 0;
+
+      // Update top segmented tabs (keep Step 3 active for block / allow_and_callback / silent_drop)
+      const activeTopTab = (st === "allow_and_callback" || st === "silent_drop") ? "block" : st;
+      const nextHintTab = activeTopTab === "without" ? "shadow" : activeTopTab === "shadow" ? "block" : null;
+      document.querySelectorAll("#stage-tabs .seg-btn").forEach((b) => {
+        b.classList.remove("active", "active-accent", "next-hint");
+        if (b.dataset.stage === activeTopTab) {
+          b.classList.add(activeTopTab === "without" ? "active" : "active-accent");
+        } else if (b.dataset.stage === nextHintTab) {
+          b.classList.add("next-hint");
+        }
+      });
+      document.querySelectorAll("#extra-modes .pill").forEach((b) => {
+        b.classList.toggle("active", b.dataset.extramode === st);
+      });
+
+      // 1. User box
+      document.getElementById("payload-quote").innerHTML = `<code>${s.route}</code>${s.preview}`;
+
+      const flowLayout = document.getElementById("flow-layout");
+      const workerSlot = document.getElementById("worker-slot");
+      const arrow2 = document.getElementById("arrow-2");
+      const arrow2Label = document.getElementById("arrow-2-label");
+      const boxOrigin = document.getElementById("box-origin");
+      const hConnector = document.getElementById("h-connector");
+      const hLabel = document.getElementById("h-label");
+      const hReturn = document.getElementById("h-return");
+      const hReturnLabel = document.getElementById("h-return-label");
+      const musubiUi = document.getElementById("musubi-ui");
+      const livePill = document.getElementById("ui-live-pill");
+      const liveText = document.getElementById("ui-live-text");
+      const uiTbody = document.getElementById("ui-tbody");
+      const uiCaption = document.getElementById("ui-caption");
+
+      // Reset classes
+      arrow2.className = "v-arrow";
+      arrow2Label.className = "arrow-pill";
+      boxOrigin.className = "box";
+      hConnector.className = "h-connector";
+      musubiUi.className = "musubi-ui";
+
+      // Rollout note
+      document.getElementById("rollout-val").textContent = `${state.rollout}%`;
+      document.getElementById("rollout-note").textContent =
+        state.rollout === 100
+          ? "100% of matching traffic uses this mode."
+          : state.rollout === 0
+            ? "0% in rollout — all traffic passes straight through without calling Musubi."
+            : `${state.rollout}% of users (sticky by user ID) get this mode; ${100 - state.rollout}% passes straight through.`;
+
+      const userErrorPreview = document.getElementById("user-error-preview");
+      userErrorPreview.className = "user-error-preview";
+      userErrorPreview.innerHTML = "";
+
+      // CASE 1: Without Musubi (or 0% rollout)
+      if (!hasMusubi || !inRollout) {
+        lastRowKey = "";
+        flowLayout.classList.add("solo");
+        workerSlot.classList.remove("open");
+        document.getElementById("cf-latency-badge").className = "badge badge-neutral";
+        document.getElementById("cf-latency-badge").textContent = !hasMusubi ? "No moderation" : "0% rollout";
+        document.getElementById("cf-sub").textContent = "Routes traffic straight to your server.";
+
+        arrow2.classList.add(isViolation ? "flow-red" : "flow-green");
+        arrow2Label.textContent = isViolation ? "Unchecked" : "Forwarded";
+
+        boxOrigin.classList.add(isViolation ? "state-bad" : "state-ok");
+        document.getElementById("origin-badge").className = isViolation ? "badge badge-red" : "badge badge-green";
+        document.getElementById("origin-badge").textContent = isViolation ? "Harmful content saved" : "Saved";
+        document.getElementById("origin-sub").textContent = isViolation
+          ? "Lands directly in your database and goes live."
+          : "Saved normally to your database.";
+
+        document.getElementById("user-response-badge").className = "badge badge-green";
+        document.getElementById("user-response-badge").textContent = "Posted";
+
+        hConnector.classList.add("dimmed");
+        hLabel.textContent = "Not connected";
+        musubiUi.classList.add("dimmed");
+        livePill.className = "live-pill idle";
+        liveText.textContent = "Waiting";
+        document.getElementById("stat-eval").textContent = "—";
+        document.getElementById("stat-flagged").textContent = "—";
+        document.getElementById("stat-latency").textContent = "—";
+        uiTbody.innerHTML = `
+          <tr class="ui-row-muted">
+            <td colspan="3" class="ui-empty">
+              Add Musubi in Shadow mode to see live decisions stream in here.
+            </td>
+          </tr>`;
+        uiCaption.textContent = "Review every verdict, check false-positive rates, and tune policies in shadow mode before turning on blocking.";
+        if (animate) pulseFlow(false, false);
+        return;
+      }
+
+      // Musubi is active in Cloudflare
+      flowLayout.classList.remove("solo");
+      workerSlot.classList.add("open");
+      const isAsync = st === "shadow" || st === "allow_and_callback";
+      const blocks = isViolation && (st === "block" || st === "silent_drop");
+      const modeLabel = st === "block" && s.hasMedia ? "block_and_quarantine" : st;
+      const writesR2 = isViolation && s.hasMedia;
+
+      const workerInner = document.getElementById("worker-inner");
+      const workerModeBadge = document.getElementById("worker-mode-badge");
+      workerModeBadge.textContent = state.rollout < 100 ? `${modeLabel} · ${state.rollout}%` : modeLabel;
+      workerInner.className = "worker-inner";
+      if (!isViolation) {
+        workerInner.classList.add("state-allow");
+        workerModeBadge.className = "badge badge-green";
+      } else if (blocks) {
+        workerInner.classList.add("state-block");
+        workerModeBadge.className = "badge badge-red";
+      } else {
+        workerInner.classList.add("state-warn");
+        workerModeBadge.className = "badge badge-amber";
+      }
+      const inlineLatency = s.hasMedia ? "300 ms" : "150 ms";
+      document.getElementById("cf-latency-badge").className = isAsync ? "badge badge-green" : "badge badge-blue";
+      document.getElementById("cf-latency-badge").textContent = isAsync
+        ? "+0 ms added latency"
+        : `+~${inlineLatency} inline check`;
+      document.getElementById("cf-sub").textContent = "Checks configured fields at the edge.";
+
+      if (st === "shadow") {
+        document.getElementById("worker-desc").textContent =
+          "Forwards immediately (0 ms delay) and evaluates in the background.";
+      } else if (st === "allow_and_callback") {
+        document.getElementById("worker-desc").textContent =
+          "Forwards immediately (0 ms) and fires a webhook if flagged.";
+      } else if (st === "silent_drop") {
+        document.getElementById("worker-desc").textContent =
+          "Drops violations before origin and returns a fake 200 OK.";
+      } else {
+        document.getElementById("worker-desc").textContent =
+          "Checks inline and returns your app's own error on violations.";
+      }
+
+      // Arrow 2 & Origin
+      if (blocks) {
+        arrow2.classList.add("flow-blocked");
+        arrow2Label.classList.add("pill-blocked");
+        arrow2Label.textContent = "Stopped at edge";
+
+        boxOrigin.classList.add("state-protected");
+        document.getElementById("origin-badge").className = "badge badge-green";
+        document.getElementById("origin-badge").textContent = "Protected";
+        document.getElementById("origin-sub").textContent =
+          "Never reached your backend or database.";
+
+        document.getElementById("user-response-badge").className = st === "silent_drop" ? "badge badge-amber" : "badge badge-red";
+        document.getElementById("user-response-badge").textContent =
+          st === "silent_drop" ? "Silently dropped" : "Blocked";
+
+        if (st === "block") {
+          userErrorPreview.classList.add("visible");
+          userErrorPreview.innerHTML = `<strong>Shown in your app's native UI</strong>"${s.reason}"`;
+        }
+      } else {
+        arrow2.classList.add("flow-green");
+        arrow2Label.classList.add("pill-green");
+        arrow2Label.textContent = st === "allow_and_callback" ? "Forwarded + item ID" : "Forwarded";
+
+        boxOrigin.classList.add("state-ok");
+        document.getElementById("origin-badge").className = st === "allow_and_callback" && isViolation ? "badge badge-amber" : "badge badge-green";
+        document.getElementById("origin-badge").textContent =
+          st === "allow_and_callback" && isViolation ? "Delivered + webhook" : "Delivered";
+        document.getElementById("origin-sub").textContent =
+          st === "allow_and_callback" && isViolation
+            ? "Published at 0 ms; webhook triggered for async takedown."
+            : "Receives the original request untouched.";
+
+        document.getElementById("user-response-badge").className = "badge badge-green";
+        document.getElementById("user-response-badge").textContent = "Posted";
+      }
+
+      // Horizontal connector & Mini Musubi Decision History UI
+      const baseFlowLabel = isAsync ? "Async copy" : "Inline check";
+      hLabel.textContent = state.rollout < 100 ? `${state.rollout}% · ${baseFlowLabel}` : baseFlowLabel;
+      if (!isViolation) {
+        hConnector.classList.add("active-green");
+      } else if (blocks) {
+        hConnector.classList.add("active-red");
+      } else {
+        hConnector.classList.add("active-amber");
+      }
+
+      // Return decision arrow (shown for inline blocking modes, or async webhook on violation)
+      hReturn.className = "h-return";
+      if (!isAsync) {
+        hReturn.classList.add("visible");
+        if (isViolation) {
+          hReturn.classList.add("ret-red");
+          hReturnLabel.textContent = "Reject";
+        } else {
+          hReturnLabel.textContent = "Allow";
+        }
+      } else if (st === "allow_and_callback" && isViolation) {
+        hReturn.classList.add("visible", "ret-amber");
+        hReturnLabel.textContent = "Webhook";
+      }
+
+      livePill.className = "live-pill";
+      liveText.textContent = st === "shadow" ? "Shadow · Live" : "Live";
+      const evaluatedCount = Math.max(1, Math.round((148240 * state.rollout) / 100));
+      document.getElementById("stat-eval").textContent = evaluatedCount.toLocaleString();
+      document.getElementById("stat-flagged").textContent = "1.8%";
+      document.getElementById("stat-latency").textContent = inlineLatency;
+
+      const rowKey = `${st}|${state.sample}`;
+      if (rowKey !== lastRowKey) {
+        lastRowKey = rowKey;
+        const shortContent =
+          state.sample === "harassment"
+            ? "You are pathetic, delete..."
+            : state.sample === "nsfw_image"
+              ? "profile.jpg (412 KB)"
+              : "Anyone up for a weekend...";
+        const verdictPillClass = isViolation ? "badge-red" : "badge-green";
+        const verdictLabel = isViolation ? `Reject · ${s.category}` : "Allow";
+        const actionLabel = !isViolation
+          ? "Allowed"
+          : st === "shadow"
+            ? "Shadow"
+            : st === "allow_and_callback"
+              ? "Webhook"
+              : st === "silent_drop"
+                ? "Dropped"
+                : "Blocked";
+        const rowTone = !isViolation ? "row-allow" : blocks ? "row-block" : "";
+        const r2Note = writesR2
+          ? `<div style="margin-top:3px;"><span class="ui-mini-badge badge-amber">Media saved for review</span></div>`
+          : "";
+
+        uiTbody.innerHTML = `
+          <tr class="ui-row-new ${rowTone}">
+            <td><span class="ui-clip" style="font-weight:600; color:var(--ink);">${shortContent}</span>${r2Note}</td>
+            <td><span class="ui-mini-badge ${verdictPillClass}">${verdictLabel}</span></td>
+            <td style="font-weight:500; white-space:nowrap;">${actionLabel}</td>
+          </tr>
+          <tr class="ui-row-muted">
+            <td><span class="ui-clip">Check out my new track...</span></td>
+            <td><span class="ui-mini-badge badge-green">Allow</span></td>
+            <td>Allowed</td>
+          </tr>
+          <tr class="ui-row-muted">
+            <td><span class="ui-clip">DM me for free crypto...</span></td>
+            <td><span class="ui-mini-badge badge-red">Reject · Spam</span></td>
+            <td>${st === "shadow" ? "Shadow" : "Blocked"}</td>
+          </tr>`;
+      }
+
+      uiCaption.textContent = writesR2
+        ? "Rejected media is saved privately in your account and linked right in this row so moderators can review appeals."
+        : st === "shadow"
+          ? "In shadow mode, every live post appears here with its verdict so you can measure accuracy before turning on blocking."
+          : "Every decision is logged with full reasoning for QA, appeals, and compliance.";
+
+      requestAnimationFrame(alignConnector);
+      setTimeout(alignConnector, 400);
+      if (animate) pulseFlow(true, blocks);
+    }
+
+    document.querySelectorAll("#stage-tabs .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.stage = btn.dataset.stage;
+        render(true);
+      });
+    });
+
+    document.querySelectorAll("#sample-pills .pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#sample-pills .pill").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.sample = btn.dataset.sample;
+        render(true);
+      });
+    });
+
+    document.querySelectorAll("#extra-modes .pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.stage = btn.dataset.extramode;
+        render(true);
+      });
+    });
+
+    document.getElementById("rollout-slider").addEventListener("input", (e) => {
+      state.rollout = Number(e.target.value);
+      render(false);
+    });
+
+    document.getElementById("adv-toggle-btn").addEventListener("click", () => {
+      const panel = document.getElementById("adv-panel");
+      const isOpen = panel.classList.toggle("open");
+      document.getElementById("adv-caret").textContent = isOpen ? "▾" : "▸";
+    });
+
+    function alignConnector() {
+      const flowLayout = document.getElementById("flow-layout");
+      const workerInner = document.getElementById("worker-inner");
+      const hConnector = document.getElementById("h-connector");
+      const uiWrap = document.querySelector(".musubi-ui-wrap");
+      const musubiUi = document.getElementById("musubi-ui");
+      if (!flowLayout || !workerInner || !hConnector || !uiWrap || !musubiUi || flowLayout.classList.contains("solo") || window.innerWidth <= 860) {
+        if (hConnector) hConnector.style.marginTop = "";
+        if (uiWrap) uiWrap.style.marginTop = "";
+        return;
+      }
+      const layoutRect = flowLayout.getBoundingClientRect();
+      const workerRect = workerInner.getBoundingClientRect();
+      if (workerRect.height === 0) return;
+
+      const workerCenterY = workerRect.top - layoutRect.top + workerRect.height / 2;
+      const arrowHeight = hConnector.offsetHeight;
+      hConnector.style.marginTop = `${Math.max(0, Math.round(workerCenterY - arrowHeight / 2))}px`;
+
+      // Also center the Musubi Decision History card vertically on the arrows
+      const uiCardHeight = musubiUi.offsetHeight;
+      const maxUiTop = Math.max(0, flowLayout.offsetHeight - uiWrap.offsetHeight);
+      const idealUiTop = Math.round(workerCenterY - uiCardHeight / 2);
+      uiWrap.style.marginTop = `${Math.max(0, Math.min(maxUiTop, idealUiTop))}px`;
+    }
+
+    document.getElementById("worker-slot").addEventListener("transitionend", alignConnector);
+    window.addEventListener("resize", alignConnector);
+
+    // Client-side Cloudflare domain checker (via Cloudflare DoH JSON API)
+    const CF_IPV4_CIDRS = [
+      ["173.245.48.0", 20], ["103.21.244.0", 22], ["103.22.200.0", 22],
+      ["103.31.4.0", 22],   ["141.101.64.0", 18], ["108.162.192.0", 18],
+      ["190.93.240.0", 20], ["188.114.96.0", 20], ["197.234.240.0", 22],
+      ["198.41.128.0", 17], ["162.158.0.0", 15],  ["104.16.0.0", 13],
+      ["104.24.0.0", 14],   ["172.64.0.0", 13],   ["131.0.72.0", 22],
+    ];
+    const CF_IPV6_PREFIXES = [
+      "2400:cb00:", "2606:4700:", "2803:f800:", "2405:b500:",
+      "2405:8100:", "2a06:98c0:", "2a06:98c1:", "2a06:98c2:",
+      "2a06:98c3:", "2a06:98c4:", "2a06:98c5:", "2a06:98c6:",
+      "2a06:98c7:", "2c0f:f248:",
+    ];
+    const MULTI_PART_TLDS = new Set([
+      "co.uk", "org.uk", "ac.uk", "gov.uk", "com.au", "net.au", "org.au",
+      "co.jp", "ne.jp", "or.jp", "com.br", "co.nz", "co.in", "com.sg",
+      "com.hk", "co.za", "co.kr", "com.mx", "com.tw",
+    ]);
+
+    function isCloudflareIpv6(ip) {
+      const lower = String(ip).toLowerCase();
+      return CF_IPV6_PREFIXES.some((prefix) => lower.startsWith(prefix));
+    }
+
+    function getApexDomain(domain) {
+      const parts = domain.split(".");
+      if (parts.length <= 2) return domain;
+      const lastTwo = parts.slice(-2).join(".");
+      return MULTI_PART_TLDS.has(lastTwo) && parts.length > 3
+        ? parts.slice(-3).join(".")
+        : lastTwo;
+    }
+
+    function ipv4ToInt(ip) {
+      const parts = ip.split(".").map(Number);
+      if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+      return (((parts[0] << 24) >>> 0) + (parts[1] << 16) + (parts[2] << 8) + parts[3]) >>> 0;
+    }
+
+    function isCloudflareIp(ip) {
+      const ipInt = ipv4ToInt(ip);
+      if (ipInt === null) return false;
+      return CF_IPV4_CIDRS.some(([base, prefix]) => {
+        const baseInt = ipv4ToInt(base);
+        const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0;
+        return (ipInt & mask) === (baseInt & mask);
+      });
+    }
+
+    function cleanDomain(raw) {
+      let d = raw.trim().toLowerCase();
+      d = d.replace(/^https?:\/\//, "").split(/[/?#]/)[0].replace(/:\d+$/, "").replace(/\.$/, "");
+      return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(d) ? d : null;
+    }
+
+    async function dohQuery(name, type) {
+      const resp = await fetch(
+        `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=${type}`,
+        { headers: { Accept: "application/dns-json" } },
+      );
+      if (!resp.ok) throw new Error(`DNS lookup failed (${resp.status})`);
+      return resp.json();
+    }
+
+    document.getElementById("cf-checker-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const inputEl = document.getElementById("cf-domain-input");
+      const btnEl = document.getElementById("cf-check-btn");
+      const resEl = document.getElementById("cf-result");
+
+      const domain = cleanDomain(inputEl.value);
+      if (!domain) {
+        resEl.className = "cf-result visible res-no";
+        resEl.textContent = "Enter a valid domain name (for example, yourapp.com or api.yourapp.com).";
+        return;
+      }
+
+      btnEl.disabled = true;
+      btnEl.textContent = "Checking...";
+      resEl.className = "cf-result visible res-no";
+      resEl.textContent = `Checking DNS for ${domain}...`;
+
+      try {
+        const apex = getApexDomain(domain);
+        const [aRes, aaaaRes, nsRes, apexNsRes] = await Promise.all([
+          dohQuery(domain, "A"),
+          dohQuery(domain, "AAAA"),
+          dohQuery(domain, "NS"),
+          apex !== domain ? dohQuery(apex, "NS") : Promise.resolve({ Answer: [] }),
+        ]);
+
+        const aRecords = (aRes.Answer || []).filter((r) => r.type === 1).map((r) => r.data);
+        const aaaaRecords = (aaaaRes.Answer || []).filter((r) => r.type === 28).map((r) => r.data);
+        const nsRecords = [...(nsRes.Answer || []), ...(apexNsRes.Answer || [])]
+          .filter((r) => r.type === 2)
+          .map((r) => String(r.data).toLowerCase());
+
+        const proxied = aRecords.some(isCloudflareIp) || aaaaRecords.some(isCloudflareIpv6);
+        const usesCfDns = nsRecords.some((ns) => ns.includes("cloudflare.com"));
+
+        if (proxied) {
+          resEl.className = "cf-result visible res-yes";
+          resEl.innerHTML = `<strong>Yes — ${domain} is protected by Cloudflare.</strong> You can deploy Musubi in shadow mode in 5 minutes with no backend code changes. <a href="mailto:sales@musubilabs.ai?subject=Cloudflare%20Moderation%20Trial%20(${encodeURIComponent(domain)})">Request a trial API key →</a> · <a href="https://github.com/musubi-labs/musubi-cloudflare-moderation-worker/blob/main/QUICKSTART.md">5-minute Quickstart →</a>`;
+        } else if (usesCfDns) {
+          resEl.className = "cf-result visible res-dns";
+          resEl.innerHTML = `<strong>${domain} uses Cloudflare DNS</strong>, though this hostname isn't proxied yet. Check your API or upload subdomain (e.g. <code>api.${apex}</code>), or enable Cloudflare proxying in one click.`;
+        } else if ((aRes.Status === 3 && aaaaRes.Status === 3) || (aRecords.length === 0 && aaaaRecords.length === 0)) {
+          resEl.className = "cf-result visible res-no";
+          resEl.textContent = `We couldn't find DNS records for ${domain}. Double-check the hostname and try again.`;
+        } else {
+          resEl.className = "cf-result visible res-no";
+          resEl.innerHTML = `<strong>${domain} does not appear to be proxied through Cloudflare.</strong> Try checking your API or upload subdomain (e.g. <code>api.${apex}</code>) — or <a href="mailto:sales@musubilabs.ai?subject=Musubi%20API%20Trial%20(${encodeURIComponent(domain)})">integrate directly with Musubi's API</a>.`;
+        }
+      } catch {
+        resEl.className = "cf-result visible res-no";
+        resEl.textContent = "Could not complete the DNS lookup right now. Please try again in a moment.";
+      } finally {
+        btnEl.disabled = false;
+        btnEl.textContent = "Check domain";
+      }
+    });
+
+    render();
+    requestAnimationFrame(alignConnector);
+  </script>
+</body>
+</html>
