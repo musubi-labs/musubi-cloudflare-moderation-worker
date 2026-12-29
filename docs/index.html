@@ -907,6 +907,7 @@
     }
 
     .musubi-ui {
+      container-type: inline-size;
       border: 1px solid var(--border);
       border-radius: var(--radius);
       background: var(--surface);
@@ -1058,6 +1059,16 @@
       white-space: nowrap;
       display: inline-block;
       border: 1px solid transparent;
+    }
+
+    /* Narrow card: let badges wrap so the Action column stays inside it */
+    @container (max-width: 400px) {
+      .ui-table th, .ui-table td { padding-left: 6px; padding-right: 6px; }
+      .ui-clip { max-width: 96px; }
+      .ui-mini-badge { white-space: normal; border-radius: 10px; }
+    }
+    @container (max-width: 280px) {
+      .ui-clip { max-width: 64px; }
     }
 
     .ui-caption {
@@ -1360,6 +1371,7 @@
               <span class="sample-label">Try:</span>
               <button class="pill active" data-sample="harassment">Harmful comment</button>
               <button class="pill" data-sample="nsfw_image">Explicit photo</button>
+              <button class="pill" data-sample="ai_generated">AI-generated review + photo</button>
               <button class="pill" data-sample="clean">Safe post</button>
             </div>
           </div>
@@ -1547,6 +1559,7 @@
       harassment: {
         route: "POST /api/comments",
         preview: '"You are pathetic, delete your account and disappear."',
+        shortContent: "You are pathetic, delete...",
         hasMedia: false,
         verdict: "REJECT",
         category: "Harassment",
@@ -1555,14 +1568,27 @@
       nsfw_image: {
         route: "POST /api/upload",
         preview: 'Photo upload: profile.jpg (412 KB), caption: "New profile pic"',
+        shortContent: "profile.jpg (412 KB)",
         hasMedia: true,
         verdict: "REJECT",
         category: "Explicit",
         reason: "Explicit imagery is not permitted on profile photos.",
       },
+      ai_generated: {
+        route: "POST /api/reviews",
+        preview: '"This blender isn\'t just an appliance, it\'s a game-changer. It has truly elevated my mornings!"<br />Photo upload: my-kitchen.jpg (684 KB)',
+        shortContent: "This blender isn't just...",
+        hasMedia: true,
+        verdict: "REJECT",
+        category: "AI-generated",
+        signals: ["AI text", "AI image"],
+        savedLabel: "Fake review saved",
+        reason: "Reviews must use your own words and photos, not AI-generated content.",
+      },
       clean: {
         route: "POST /api/posts",
         preview: '"Anyone up for a weekend hike near Marin?"',
+        shortContent: "Anyone up for a weekend...",
         hasMedia: false,
         verdict: "ALLOW",
         category: null,
@@ -1668,7 +1694,7 @@
 
         boxOrigin.classList.add(isViolation ? "state-bad" : "state-ok");
         document.getElementById("origin-badge").className = isViolation ? "badge badge-red" : "badge badge-green";
-        document.getElementById("origin-badge").textContent = isViolation ? "Harmful content saved" : "Saved";
+        document.getElementById("origin-badge").textContent = isViolation ? s.savedLabel ?? "Harmful content saved" : "Saved";
         document.getElementById("origin-sub").textContent = isViolation
           ? "Lands directly in your database and goes live."
           : "Saved normally to your database.";
@@ -1812,12 +1838,6 @@
       const rowKey = `${st}|${state.sample}`;
       if (rowKey !== lastRowKey) {
         lastRowKey = rowKey;
-        const shortContent =
-          state.sample === "harassment"
-            ? "You are pathetic, delete..."
-            : state.sample === "nsfw_image"
-              ? "profile.jpg (412 KB)"
-              : "Anyone up for a weekend...";
         const verdictPillClass = isViolation ? "badge-red" : "badge-green";
         const verdictLabel = isViolation ? `Reject · ${s.category}` : "Allow";
         const actionLabel = !isViolation
@@ -1829,6 +1849,10 @@
               : st === "silent_drop"
                 ? "Dropped"
                 : "Blocked";
+        const signalBadges = (s.signals ?? [])
+          .map((signal) => `<span class="ui-mini-badge badge-red">${signal}</span>`)
+          .join(" ");
+        const signalNote = signalBadges ? `<div style="margin-top:3px;">${signalBadges}</div>` : "";
         const rowTone = !isViolation ? "row-allow" : blocks ? "row-block" : "";
         const r2Note = writesR2
           ? `<div style="margin-top:3px;"><span class="ui-mini-badge badge-amber">Media saved for review</span></div>`
@@ -1836,8 +1860,8 @@
 
         uiTbody.innerHTML = `
           <tr class="ui-row-new ${rowTone}">
-            <td><span class="ui-clip" style="font-weight:600; color:var(--ink);">${shortContent}</span>${r2Note}</td>
-            <td><span class="ui-mini-badge ${verdictPillClass}">${verdictLabel}</span></td>
+            <td><span class="ui-clip" style="font-weight:600; color:var(--ink);">${s.shortContent}</span>${r2Note}</td>
+            <td><span class="ui-mini-badge ${verdictPillClass}">${verdictLabel}</span>${signalNote}</td>
             <td style="font-weight:500; white-space:nowrap;">${actionLabel}</td>
           </tr>
           <tr class="ui-row-muted">
